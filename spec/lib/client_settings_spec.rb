@@ -63,6 +63,17 @@ describe Rack::MiniProfiler::ClientSettings do
       expect(hash[Rack::SET_COOKIE]).to include(@store.allowed_tokens.join("|"))
     end
 
+    it 'does not raise when storage fails fetching auth tokens for authorized reqs' do
+      Rack::MiniProfiler.config.authorization_mode = :allow_authorized
+      Rack::MiniProfiler.authorize_request
+      allow(@store).to receive(:allowed_tokens).and_raise(StandardError.new("storage down"))
+      failure = nil
+      Rack::MiniProfiler.config.storage_failure = ->(e) { failure = e }
+      hash = {}
+      expect { @settings.write!(hash) }.not_to raise_error
+      expect(failure.message).to eq("storage down")
+    end
+
     it 'does nothing on short unauthed requests' do
       Rack::MiniProfiler.config.authorization_mode = :allow_authorized
       Rack::MiniProfiler.deauthorize_request

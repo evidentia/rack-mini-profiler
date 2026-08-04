@@ -60,8 +60,15 @@ module Rack
         tokens_changed = false
 
         if MiniProfiler.request_authorized? && MiniProfiler.config.authorization_mode == :allow_authorized
-          @allowed_tokens ||= @store.allowed_tokens
-          tokens_changed = !@orig_auth_tokens || ((@allowed_tokens - @orig_auth_tokens).length > 0)
+          begin
+            @allowed_tokens ||= @store.allowed_tokens
+          rescue => e
+            if MiniProfiler.config.storage_failure != nil
+              MiniProfiler.config.storage_failure.call(e)
+            end
+          end
+
+          tokens_changed = @allowed_tokens && (!@orig_auth_tokens || ((@allowed_tokens - @orig_auth_tokens).length > 0))
         end
 
         if  @orig_disable_profiling != @disable_profiling ||
