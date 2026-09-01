@@ -36,10 +36,14 @@ module Rack
         end
       end
 
+      # Unviewed-set scores are persisted in Redis and compared by whichever
+      # process reads them next, so they must use wall-clock time: a monotonic
+      # clock restarts from zero at boot, leaving scores from before a
+      # restart/reboot unprunable by zremrangebyscore.
       def set_unviewed(user, id)
         key = user_key(user)
         if redis.call([:exists, prefixed_id(id)]) == 1
-          expire_at = Process.clock_gettime(Process::CLOCK_MONOTONIC).to_i + redis.ttl(prefixed_id(id))
+          expire_at = Time.now.to_i + redis.ttl(prefixed_id(id))
           redis.zadd(key, expire_at, id)
         end
         redis.expire(key, @expires_in_seconds)
@@ -50,7 +54,7 @@ module Rack
         redis.del(key)
         ids.each do |id|
           if redis.call([:exists, prefixed_id(id)]) == 1
-            expire_at = Process.clock_gettime(Process::CLOCK_MONOTONIC).to_i + redis.ttl(prefixed_id(id))
+            expire_at = Time.now.to_i + redis.ttl(prefixed_id(id))
             redis.zadd(key, expire_at, id)
           end
         end
@@ -64,7 +68,7 @@ module Rack
       # Remove expired ids from the unviewed sorted set and return the remaining ids
       def get_unviewed_ids(user)
         key = user_key(user)
-        redis.zremrangebyscore(key, '-inf', Process.clock_gettime(Process::CLOCK_MONOTONIC).to_i)
+        redis.zremrangebyscore(key, '-inf', Time.now.to_i)
         redis.zrevrangebyscore(key, '+inf', '-inf')
       end
 
